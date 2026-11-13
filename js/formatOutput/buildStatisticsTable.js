@@ -8,7 +8,7 @@ const statistics = {
     'Principal Match': 'totalPrincipalMatch',
     'Interest Waived': 'totalInterestWaived',
     'Forgiven Amount': 'remainingBalance',
-    'Estimated Taxes': 'federalTaxes',
+    'Estimated Taxes': 'totalTaxes',
     'Total Payment': 'totalPayments'
 }
 const requiredStatistics = ['status', 'paymentDuration', 'startingBalance', 'totalAccruedInterest', 'minimumPayments', 'totalPayments'];

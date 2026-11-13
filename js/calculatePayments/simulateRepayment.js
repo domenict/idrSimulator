@@ -53,10 +53,12 @@ function simulateRepayment(basicInfo_BASE, loans_BASE, repaymentOrders_BASE, fir
             'familyPaymentDuration': 0,
             'familyRemainingBalance': 0,
             'familyStartingBalance': borrowers.reduce((total, borrower) => total += initialBorrowerLoanSums[borrower], 0),
+            'familyStateTaxes': 0,
             'familyTotalAccruedInterest': 0,
             'familyTotalInterestWaived': 0,
             'familyTotalPayments': 0,
             'familyTotalPrincipalMatch': 0,
+            'familyTotalTaxes': 0,
             'sameYearForgiveness': false
         }, 
         'monthlyStatistics': {}
@@ -74,10 +76,12 @@ function simulateRepayment(basicInfo_BASE, loans_BASE, repaymentOrders_BASE, fir
             'repaymentPlan': basicInfo[borrower].repaymentPlan,
             'startingBalance': initialBorrowerLoanSums[borrower],
             'status': 'unpaid',
+            'stateTaxes': 0,
             'totalAccruedInterest': 0,
             'totalInterestWaived': 0,
             'totalPayments': 0,
-            'totalPrincipalMatch': 0
+            'totalPrincipalMatch': 0,
+            'totalTaxes': 0
         }
         repaymentSimulation.simulation.totals[borrower] = borrowerTotals;
     });
@@ -288,32 +292,44 @@ function simulateRepayment(basicInfo_BASE, loans_BASE, repaymentOrders_BASE, fir
 
 
     /* -------------------- TAX BOMB & GLOBAL TOTALS-------------------- */
-    let previousBorrowerBalance = 0;
-    let previousBorrowerForgivenessYear = 0;
+    const previousBorrowerData = {
+        'balance': 0,
+        'forgivenessYear': null,
+        'sameYearForgiveness': false,
+        'pslfEligible': false
+    }
     borrowers.forEach(borrower => {
+        const isForgiven = totals[borrower].status === 'forgiven';
         const forgivenessMonth = Math.min(month, getRemainingPayments(basicInfo, borrower));
         const forgivenessYear = Math.floor(forgivenessMonth / 12);
         const remainingBalance = monthlyStatistics[forgivenessMonth][borrower].remainingBalance;
 
         // Tax Bomb
-        const sameYearForgiveness = forgivenessYear === previousBorrowerForgivenessYear && totals[borrower].status === 'forgiven';
-        const taxBomb = getBorrowerTaxBomb(basicInfo, remainingBalance, borrowers, borrower, forgivenessYear, sameYearForgiveness, previousBorrowerBalance);
-        const taxedForgiveness = (basicInfo[borrower].pslfEligible) ? 0 : taxBomb;
-        previousBorrowerBalance = remainingBalance;
-        previousBorrowerForgivenessYear = forgivenessYear;
+        const sameYearForgiveness = forgivenessYear === previousBorrowerData.forgivenessYear && isForgiven;
+        previousBorrowerData.sameYearForgiveness = sameYearForgiveness;
+        const { federalTaxedForgiveness, stateTaxedForgiveness} = getBorrowerTaxBomb(basicInfo, remainingBalance, borrowers, borrower, forgivenessYear, previousBorrowerData);
+        if (isForgiven) {
+            previousBorrowerData.balance = remainingBalance;
+            previousBorrowerData.forgivenessYear = forgivenessYear;
+            previousBorrowerData.pslfEligible = basicInfo[borrower].pslfEligible;
+        }
 
         // Global Borrower Totals
         totals[borrower].agi                = basicInfo[borrower].agi;
-        totals[borrower].federalTaxes       = taxedForgiveness;
+        totals[borrower].federalTaxes       = federalTaxedForgiveness;
+        totals[borrower].stateTaxes         = stateTaxedForgiveness;
+        totals[borrower].totalTaxes         = federalTaxedForgiveness + stateTaxedForgiveness;
         totals[borrower].remainingBalance   = remainingBalance;
-        totals[borrower].totalPayments      += taxedForgiveness;
+        totals[borrower].totalPayments      += federalTaxedForgiveness + stateTaxedForgiveness;
 
         // Global Family Totals
         const borrowerMinimumPayments       = totals[borrower].minimumPayments;
         const borrowerOverpayments          = totals[borrower].overpayments;
         totals.sameYearForgiveness          = sameYearForgiveness;
         totals.familyPaymentDuration        = month;
-        totals.familyFederalTaxes           += taxedForgiveness;
+        totals.familyFederalTaxes           += federalTaxedForgiveness;
+        totals.familyStateTaxes             += stateTaxedForgiveness;
+        totals.familyTotalTaxes             += federalTaxedForgiveness + stateTaxedForgiveness;
         totals.familyMinimumPayments        += borrowerMinimumPayments;
         totals.familyOverpayments           += borrowerOverpayments;
         totals.familyTotalPayments          += totals[borrower].totalPayments;

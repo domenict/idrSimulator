@@ -58,11 +58,11 @@ function calculateMinimumPayments(basicInfo, loans, year = 0, firstYearPlanEstim
 function calculatePovertyGuidelines(familySize = 1, residency = 'base', years = 0) {
 	const res = residency.toLowerCase();
 	const povertyLine = (res !== 'ak' && res !== 'hi') ? 'base' : res;
-	const base = BASE_POVERTY[povertyLine];
-	const inc = INCREMENT_POVERTY[povertyLine];
+	const base = FEDERAL_GLOBALS.BASE_POVERTY[povertyLine];
+	const inc = FEDERAL_GLOBALS.INCREMENT_POVERTY[povertyLine];
 
 	const amount = base + (familySize - 1) * inc;
-	const multiplier = Math.pow(CPI_U_MULTIPLIER, years);
+	const multiplier = Math.pow(FEDERAL_GLOBALS.CPI_U_MULTIPLIER, years);
 	return Math.round(amount * multiplier);
 }
 

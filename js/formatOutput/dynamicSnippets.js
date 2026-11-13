@@ -7,14 +7,15 @@ function getBorrowerBlurbs(borrower, borrowerTotals, borrowerFirstYearEstimates,
             pslfEligible, 
             remainingBalance,
             status,
-            totalAccruedInterest
+            stateTaxes,
+            totalAccruedInterest,
     } = borrowerTotals;
     const firstYearMinimumPayment = borrowerFirstYearEstimates[repaymentPlan];
 
     const statusBlurb = getStatusBlurb(borrower, status, paymentDuration);
     const totalsBlurb = getTotalsBlurb(borrower, borrowerRepaymentOrder, status, minimumPayments, overpayments, totalAccruedInterest);
     const monthlyPaymentBlurb = getMonthlyPaymentBlurb(borrower, repaymentPlan, firstYearMinimumPayment);
-    const forgivenessBlurb = (status !== 'paid') ?  getForgivenessBlurb(borrower, remainingBalance, federalTaxes, pslfEligible) : null;
+    const forgivenessBlurb = (status !== 'paid') ?  getForgivenessBlurb(borrower, remainingBalance, federalTaxes, stateTaxes, pslfEligible) : null;
     
     let output = `<p>${statusBlurb} ${totalsBlurb} ${monthlyPaymentBlurb}`;
     output += `${(forgivenessBlurb)         ? ' ' + forgivenessBlurb : ''}`;
@@ -67,25 +68,47 @@ function getMonthlyPaymentBlurb(borrower, repaymentPlanRAW, firstYearMinimumPaym
     return getRandomOutput(outputs);
 }
 
-function getForgivenessBlurb(borrower, remainingBalanceRAW, federalTaxesRAW, pslfEligible) {
+function getForgivenessBlurb(borrower, remainingBalanceRAW, federalTaxesRAW, stateTaxesRAW, pslfEligible) {
     const { pronoun, possessiveAdj } = getBorrowerDescriptors(borrower);
     const remainingBalance = convertToUSD(remainingBalanceRAW);
     const federalTaxes = convertToUSD(federalTaxesRAW);
+    const stateTaxes = convertToUSD(stateTaxesRAW);
+    const hasStateTaxes = stateTaxesRAW > 0;
+    const pslfTaxedState = pslfEligible && hasStateTaxes;
 
     const outputsPSLF = {
         1: `Afterwards, the remaining balance of ${remainingBalance} will be forgiven from PSLF.'`,
         2: `After repayment is complete, ${remainingBalance} will be fully forgiven under PSLF.`,
-        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} will be fully discharged through PSLF, leaving ${pronoun} with no further obligation.`,
+        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} will be fully discharged through PSLF leaving ${pronoun} with no further obligation.`,
         4: `At the conclusion of the repayment term, PSLF requirements will be met and ${possessiveAdj} ${remainingBalance} balance will be forgiven in full.`
     }
-    const outputsTaxed = {
-        1: `Afterwards, the remaining balance of ${remainingBalance} will incur an estimated ${federalTaxes} in federal taxes, plus any applicable state-level taxes.`,
-        2: `After repayment is complete, the remaining balance of ${remainingBalance} will be taxed roughly ${federalTaxes} excluding any potential state taxes.`,
-        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} balance will trigger an estimated ${federalTaxes} in federal tax responsibility with additional liability if ${possessiveAdj} state taxes student loan forgiveness.`,
-        4: `At the conclusion of the repayment term, a predicted ${federalTaxes} of taxes from the ${remainingBalance} remaining balance should be anticipated assuming state taxes do not apply.`
+    const outputsPSLFTaxed = {
+        1: `Afterwards, the remaining balance of ${remainingBalance} will be federally forgiven through PSLF, but taxed ${stateTaxes} by ${possessiveAdj} state.'`,
+        2: `After repayment is complete, ${remainingBalance} will be taxed ${stateTaxes} by ${possessiveAdj} state, though, will be fully forgiven federally under PSLF.`,
+        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} will be discharged by the federal government through PSLF, leaving ${stateTaxes} in state tax liability.`,
+        4: `At the conclusion of the repayment term, PSLF requirements will be met and ${possessiveAdj} ${remainingBalance} balance will incur ${stateTaxes} in state-level taxes.`
     }
-    const outputs = (pslfEligible) ? outputsPSLF : outputsTaxed; 
+    const outputsFederalOnlyTaxed = {
+        1: `Afterwards, the remaining balance of ${remainingBalance} will incur an estimated ${federalTaxes} in federal taxes.`,
+        2: `After repayment is complete, the remaining balance of ${remainingBalance} will be taxed roughly ${federalTaxes}.`,
+        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} balance will trigger an estimated ${federalTaxes} in federal tax responsibility.`,
+        4: `At the conclusion of the repayment term, a predicted ${federalTaxes} of taxes from the ${remainingBalance} remaining balance should be anticipated.`
+    }
+    const outputsFederalAndStateTaxed = {
+        1: `Afterwards, the remaining balance of ${remainingBalance} will incur an estimated ${federalTaxes} in federal taxes, plus ${stateTaxes} in state-level taxes.`,
+        2: `After repayment is complete, the remaining balance of ${remainingBalance} will be taxed roughly ${federalTaxes} federally and ${stateTaxes} by ${possessiveAdj} state.`,
+        3: `Following ${possessiveAdj} final payment, the remaining ${remainingBalance} balance will trigger an estimated ${federalTaxes} in federal tax responsibility with an additional liability of ${stateTaxes} in state taxes.`,
+        4: `At the conclusion of the repayment term, a predicted ${federalTaxes} of federal taxes and ${stateTaxes} of state taxes from the ${remainingBalance} remaining balance should be anticipated.`
+    }
 
+    const outputs = (() => {
+        if (pslfEligible) {
+            if (pslfTaxedState) return outputsPSLFTaxed;
+            return outputsPSLF;
+        }
+        if (hasStateTaxes) return outputsFederalAndStateTaxed;
+        return outputsFederalOnlyTaxed;
+    })();
     return getRandomOutput(outputs);
 }
 

@@ -1,32 +1,58 @@
-function getBorrowerTaxBomb(basicInfo, balance, borrowers, borrower, year, sameYearForgiveness, previousBorrowerBalance) {
-    const married = basicInfo.married;
+function getBorrowerTaxBomb(basicInfo, balance, borrowers, borrower, year, previousBorrowerData) {
+    let dependents = basicInfo.dependents;
+    const isMarried = basicInfo.married;
     const filingJointly = basicInfo.filingJointly;
-    const filingType = (filingJointly) ? 'married' : 'single';
-    const filingBorrowers = basicInfo.filingJointly ? borrowers : [borrower];
+    const filingType = (() => {
+        if (isMarried) {
+            if (filingJointly) return 'MFJ';
+
+            const borrowerWithGreaterAGI = borrowers.reduce((highest, b) => basicInfo[b].agi > basicInfo[highest].agi ? b : highest);
+            if (borrower !== borrowerWithGreaterAGI) dependents = 0;
+            return 'MFS';
+        } else {
+            if (basicInfo.familySize > 1) return 'HOH';
+            return 'SINGLE';
+        }
+    })();
+
+    const filingBorrowers = filingType === 'MFJ' ? borrowers : [borrower];
     const agi = filingBorrowers.reduce((total, borrower) => {
         total += basicInfo[borrower].agi; //agi already scaled with annualGrowth during monthly payment simulation
         return total;
     }, 0);
-    const dependents = basicInfo.dependents;
 
-    const deductionType = (() => {
-        if (filingJointly) return STANDARD_DEDUCTIONS.MARRIED;
-        if (!married && dependents > 0) return STANDARD_DEDUCTIONS.HOH;
-        return STANDARD_DEDUCTIONS.SINGLE; // Covers single and MFS for simplicity
-    })();
+    const isPSLF = basicInfo[borrower].pslfEligible;
+    const state = basicInfo.residency;
+    const stateTaxesForgiveness = TAXES_IDR_FORGIVENESS.includes(state);
+    const stateTaxesPSLF = TAXES_PSLF_FORGIVENESS.includes(state);
+    const stateTaxesRequired = (isPSLF) ? stateTaxesPSLF : stateTaxesForgiveness;
 
-    const growthFactor = Math.pow(CPI_U_MULTIPLIER, year);
-    const deduction = deductionType * growthFactor;
-
-    let start = Math.max(0, agi - deduction);
-    if (sameYearForgiveness) start += previousBorrowerBalance;
-    const end = start + balance;
-
-    const brackets = INCOME_BRACKETS[filingType];
-    return calculateBrackets(brackets, start, end, growthFactor);
+    return {
+        federalTaxedForgiveness: (isPSLF) ? 0 : calculateBrackets(FEDERAL_GLOBALS, filingType, agi, dependents, balance, year, { ...previousBorrowerData, statePSLFOverride: false }),
+        stateTaxedForgiveness: (!stateTaxesRequired) ? 0 : calculateBrackets(STATE_GLOBALS[state], filingType, agi, dependents, balance, year, { ...previousBorrowerData, statePSLFOverride: Boolean(stateTaxesPSLF) })
+    };
 }
 
-function calculateBrackets(brackets, start, end, growthFactor = 1) {
+function calculateBrackets(taxData, filingType, agi, dependents, balance, year, previousBorrowerData, header) {
+    const dependentExemptions = taxData.DEPENDENT_EXEMPTION * dependents;
+    const personalExemptions = taxData.PERSONAL_EXEMPTIONS[filingType];
+    const totalExemptions = dependentExemptions + personalExemptions;
+
+    const deduction = taxData.STANDARD_DEDUCTIONS[filingType] + totalExemptions;
+    const brackets = taxData.INCOME_BRACKETS[filingType];
+    const growthFactor = Math.pow(taxData.CPI_U_MULTIPLIER, year);
+    const scaledDeduction = deduction * growthFactor;
+
+    const sameYearForgiveness = previousBorrowerData.sameYearForgiveness;
+    const filingJointly = filingType === 'MFJ';
+    const previousBorrowerPSLFEligible = previousBorrowerData.pslfEligible;
+    const statePSLFOverride = previousBorrowerData.statePSLFOverride;
+    const offsetStart = sameYearForgiveness && filingJointly  && (!previousBorrowerPSLFEligible || statePSLFOverride);
+
+    let start = Math.max(0, agi - scaledDeduction);
+    if (offsetStart) start += previousBorrowerData.balance;
+    const end = start + balance;
+
     let total = 0;
     for (const bracket of brackets) {
         const min = bracket.min * growthFactor;

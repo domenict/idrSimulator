@@ -307,7 +307,7 @@ function simulateRepayment(basicInfo_BASE, loans_BASE, repaymentOrders_BASE, fir
         // Tax Bomb
         const sameYearForgiveness = forgivenessYear === previousBorrowerData.forgivenessYear && isForgiven;
         previousBorrowerData.sameYearForgiveness = sameYearForgiveness;
-        const { federalTaxedForgiveness, stateTaxedForgiveness} = getBorrowerTaxBomb(basicInfo, remainingBalance, borrowers, borrower, forgivenessYear, previousBorrowerData);
+        const { federalTaxedForgiveness, stateTaxedForgiveness} = getBorrowerTaxBomb(basicInfo, remainingBalance, borrower, forgivenessYear, previousBorrowerData);
         if (isForgiven) {
             previousBorrowerData.balance = remainingBalance;
             previousBorrowerData.forgivenessYear = forgivenessYear;

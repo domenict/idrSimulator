@@ -2,15 +2,8 @@
 // Married Filing Separately = Individual responsibility, both share family size input - if both are borrowers, borrower with higher AGI claims dependents
 function calculateMinimumPayments(basicInfo, loans, year = 0, firstYearPlanEstimates) {
     const saveToHistory = {};
-    const isMarried = basicInfo.married;
-    const filingJointly = basicInfo.filingJointly;
 
     const validBorrowers =  validateBorrowers(basicInfo, loans); // Borrower may no longer be valid during recertification
-    const householdAGI = ['self', 'spouse'].reduce((total, borrower) => {
-        if (basicInfo[borrower]) total += basicInfo[borrower].agi;
-        return total;
-    }, 0);
-    const greaterAGI = (isMarried) ? (basicInfo.self.agi >= basicInfo.spouse.agi) ? 'self' : 'spouse' : 'self';
     const loanSums = validBorrowers.reduce((total, borrower) => {
         total[borrower] = getBorrowerLoanSum(loans[borrower]);
         return total;
@@ -21,29 +14,13 @@ function calculateMinimumPayments(basicInfo, loans, year = 0, firstYearPlanEstim
         const borrowerLoans = loans[borrower];
         const borrowerPreviousSTDPayment = (firstYearPlanEstimates !== undefined) ? firstYearPlanEstimates[borrower].std : null;
         const borrowerStandardCap = basicInfo[borrower].standardCap;
-
-        const familySize = basicInfo.familySize;
-        const residency = basicInfo.residency;
-        const dependents = basicInfo.dependents;
-        
-        let borrowerAGI = basicInfo[borrower].agi;
-        let borrowerPortionOfPayment = 1;
-        let borrowerFamilySize = familySize;
-        let borrowerDependents = dependents;
-        if (isMarried) {
-            if (filingJointly) {
-                borrowerAGI = householdAGI;
-                borrowerPortionOfPayment = (householdLoanSum > 0) ? loanSums[borrower] / householdLoanSum : 0.5;
-            } else {
-                const isCommunityPropertyState = COMMUNITY_PROPERTY_STATES.indexOf(residency.toLowerCase()) !== -1;
-                if (isCommunityPropertyState) borrowerAGI = householdAGI / 2;
-                borrowerDependents = (borrower === greaterAGI) ? dependents : 0;
-                borrowerFamilySize = 1 + borrowerDependents;
-            }
-        }
-
         const borrowerPlan = basicInfo[borrower].repaymentPlan;
-        const borrowerPovertyLine = calculatePovertyGuidelines(borrowerFamilySize, residency, year);
+        const { borrowerAGI, borrowerDependents, borrowerFamilySize, borrowerResidency } = getBorrowerFilingData(basicInfo, borrower);
+
+        let borrowerPortionOfPayment = 1;
+        if (basicInfo.married && basicInfo.filingJointly) borrowerPortionOfPayment = (householdLoanSum > 0) ? loanSums[borrower] / householdLoanSum : 0.5;
+
+        const borrowerPovertyLine = calculatePovertyGuidelines(borrowerFamilySize, borrowerResidency, year);
         const planOptions = calculatePaymentPlans(borrowerLoans, borrowerAGI, borrowerPlan, borrowerPortionOfPayment, borrowerPovertyLine, borrowerDependents, borrowerStandardCap, borrowerPreviousSTDPayment);
         saveToHistory[borrower] = planOptions;
     });

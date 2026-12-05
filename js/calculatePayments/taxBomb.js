@@ -1,35 +1,15 @@
-function getBorrowerTaxBomb(basicInfo, balance, borrowers, borrower, year, previousBorrowerData) {
-    let dependents = basicInfo.dependents;
-    const isMarried = basicInfo.married;
-    const filingJointly = basicInfo.filingJointly;
-    const filingType = (() => {
-        if (isMarried) {
-            if (filingJointly) return 'MFJ';
-
-            const borrowerWithGreaterAGI = borrowers.reduce((highest, b) => basicInfo[b].agi > basicInfo[highest].agi ? b : highest);
-            if (borrower !== borrowerWithGreaterAGI) dependents = 0;
-            return 'MFS';
-        } else {
-            if (basicInfo.familySize > 1) return 'HOH';
-            return 'SINGLE';
-        }
-    })();
-
-    const filingBorrowers = filingType === 'MFJ' ? borrowers : [borrower];
-    const agi = filingBorrowers.reduce((total, borrower) => {
-        total += basicInfo[borrower].agi; //agi already scaled with annualGrowth during monthly payment simulation
-        return total;
-    }, 0);
+// AGI and dependent logic similar in idrCertficiation
+function getBorrowerTaxBomb(basicInfo, balance, borrower, year, previousBorrowerData) {
+    const { borrowerAGI, borrowerDependents, borrowerFilingType, borrowerResidency } = getBorrowerFilingData(basicInfo, borrower);
 
     const isPSLF = basicInfo[borrower].pslfEligible;
-    const state = basicInfo.residency;
-    const stateTaxesForgiveness = TAXES_IDR_FORGIVENESS.includes(state);
-    const stateTaxesPSLF = TAXES_PSLF_FORGIVENESS.includes(state);
+    const stateTaxesForgiveness = TAXES_IDR_FORGIVENESS.includes(borrowerResidency);
+    const stateTaxesPSLF = TAXES_PSLF_FORGIVENESS.includes(borrowerResidency);
     const stateTaxesRequired = (isPSLF) ? stateTaxesPSLF : stateTaxesForgiveness;
 
     return {
-        federalTaxedForgiveness: (isPSLF) ? 0 : calculateBrackets(FEDERAL_GLOBALS, filingType, agi, dependents, balance, year, { ...previousBorrowerData, statePSLFOverride: false }),
-        stateTaxedForgiveness: (!stateTaxesRequired) ? 0 : calculateBrackets(STATE_GLOBALS[state], filingType, agi, dependents, balance, year, { ...previousBorrowerData, statePSLFOverride: Boolean(stateTaxesPSLF) })
+        federalTaxedForgiveness: (isPSLF) ? 0 : calculateBrackets(FEDERAL_GLOBALS, borrowerFilingType, borrowerAGI, borrowerDependents, balance, year, { ...previousBorrowerData, statePSLFOverride: false }),
+        stateTaxedForgiveness: (!stateTaxesRequired) ? 0 : calculateBrackets(STATE_GLOBALS[borrowerResidency], borrowerFilingType, borrowerAGI, borrowerDependents, balance, year, { ...previousBorrowerData, statePSLFOverride: Boolean(stateTaxesPSLF) })
     };
 }
 
